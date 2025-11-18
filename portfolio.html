@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Portfolio Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Dependencies for PDF Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body { font-family: 'Inter', sans-serif; overflow-x: hidden; } /* Prevent horizontal scroll on mobile toggle */
+        /* Dashboard Layout for all screen sizes */
+        #dashboard { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; }
+        #main-content { overflow-y: auto; padding-bottom: 2rem; }
+        
+        /* Mobile/Small Screen Sidebar (Overlay) */
+        #sidebar { 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            width: 280px;
+            height: 100vh; 
+            transform: translateX(-100%); 
+            transition: transform 0.3s ease-in-out;
+            z-index: 50; 
+        }
+        #sidebar.open {
+            transform: translateX(0);
+            box-shadow: 10px 0 30px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Desktop Layout (Sidebar always visible in grid) */
+        @media (min-width: 1024px) {
+            #dashboard { 
+                grid-template-columns: 280px 1fr; 
+            }
+            #sidebar { 
+                position: sticky; 
+                top: 0; 
+                transform: translateX(0);
+                grid-row: 1 / 3; 
+                box-shadow: none;
+            }
+            #main-content-wrapper { 
+                grid-column: 2 / -1; 
+            }
+        }
+        .project-card:hover { transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+    </style>
+</head>
+<body>
+    
+    <!-- Sidebar Backdrop for Mobile Overlay -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black bg-opacity-50 z-40 hidden lg:hidden" onclick="toggleSidebar()"></div>
+
+    <div id="dashboard" class="lg:grid">
+        
+        <!-- Sidebar -->
+        <div id="sidebar" class="bg-blue-900 text-white p-6 shadow-2xl">
+            <h2 class="text-3xl font-extrabold mb-8 border-b border-blue-700 pb-3">Project Navigator</h2>
+            <nav class="space-y-4">
+                <!-- Updated link to use addNewProject() function for smooth scrolling -->
+                <a href="javascript:void(0)" onclick="addNewProject()" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-blue-800 transition duration-150 bg-blue-700">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span class="font-semibold">Add New Project</span>
+                </a>
+                <!-- Updated link to use viewPortfolio() function for smooth scrolling -->
+                <a href="javascript:void(0)" onclick="viewPortfolio()" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-blue-800 transition duration-150">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2h2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v2M7 7h10"></path></svg>
+                    <span>View Portfolio</span>
+                </a>
+                <div class="pt-4 border-t border-blue-700 mt-4 space-y-3">
+                    <button onclick="exportData()" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-green-700 transition duration-150 w-full text-left bg-green-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></path></svg>
+                        <span class="font-semibold">Export Data (JSON)</span>
+                    </button>
+                    <button onclick="showLatexInfo()" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-blue-800 transition duration-150 w-full text-left">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Pro PDF (LaTeX)</span>
+                    </button>
+                    <p class="text-xs text-blue-400 mt-2 p-3">Data is saved in a persistent SQLite database on the server.</p>
+                </div>
+            </nav>
+        </div>
+
+        <!-- Main Content Wrapper -->
+        <div id="main-content-wrapper" class="w-full">
+            
+            <!-- Top Bar -->
+            <header class="bg-white p-4 shadow-md sticky top-0 z-10 flex justify-between items-center">
+                <button id="menu-toggle-btn" class="lg:hidden p-2 rounded-lg text-blue-800 hover:bg-gray-200 transition duration-150" aria-label="Toggle menu">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+                </button>
+                <h1 class="text-2xl font-semibold text-gray-800 flex-grow text-center lg:text-left">Portfolio Dashboard</h1>
+                <button id="generate-pdf-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-200 flex items-center disabled:opacity-50 ml-auto lg:ml-0" disabled>
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h4m-4 0h4m-4 0v-4m4 4v-4m-6 4v-4"></path></svg>
+                    Generate Basic PDF
+                </button>
+            </header>
+
+            <!-- Main Scrollable Content -->
+            <main id="main-content" class="p-4 sm:p-8 bg-gray-50">
+                <div class="max-w-4xl mx-auto space-y-10">
+                    
+                    <!-- Project Management Form -->
+                    <section id="new-project" class="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+                        <h2 class="text-2xl font-bold text-blue-800 mb-6 border-b pb-2">Add/Edit Project Details</h2>
+                        <form id="project-form" class="space-y-4">
+                            <input type="hidden" id="project-id">
+
+                            <div class="space-y-2">
+                                <label for="title" class="block text-sm font-medium text-gray-700">Project Title</label>
+                                <input type="text" id="title" required placeholder="E.g., Global E-Commerce Platform"
+                                    class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+                            </div>
+                            
+                            <div class="grid sm:grid-cols-2 gap-4">
+                                <!-- 1. Problem Being Solved -->
+                                <div>
+                                    <label for="problem" class="block text-sm font-medium text-gray-700">1. Problem Being Solved</label>
+                                    <textarea id="problem" required rows="2" placeholder="What core issue does this project address?"
+                                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150"></textarea>
+                                </div>
+                                <!-- 2. Value -->
+                                <div>
+                                    <label for="value" class="block text-sm font-medium text-gray-700">2. Value (Financial/Impact)</label>
+                                    <textarea id="value" required rows="2" placeholder="Size of investment, intended returns, or impact value."
+                                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150"></textarea>
+                                </div>
+                                <!-- 3. Market -->
+                                <div>
+                                    <label for="market" class="block text-sm font-medium text-gray-700">3. Market (Target Consumer)</label>
+                                    <textarea id="market" required rows="2" placeholder="The direct target consumer segment."
+                                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150"></textarea>
+                                </div>
+                                <!-- 4. Feasibility -->
+                                <div>
+                                    <label for="feasibility" class="block text-sm font-medium text-gray-700">4. Feasibility (Tools, Capacity)</label>
+                                    <textarea id="feasibility" required rows="2" placeholder="Reasoning on tools, materials, and capacity."
+                                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150"></textarea>
+                                </div>
+                                <!-- 5. Competition -->
+                                <div class="col-span-full">
+                                    <label for="competition" class="block text-sm font-medium text-gray-700">5. Competition (Strength vs. Rivals)</label>
+                                    <textarea id="competition" required rows="2" placeholder="How strong are we compared to our competition?"
+                                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150"></textarea>
+                                </div>
+                            </div>
+
+                            <div class="flex space-x-4 pt-2">
+                                <button type="submit" id="submit-btn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition duration-200">
+                                    Add New Project
+                                </button>
+                                <button type="button" onclick="resetForm()" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-3 px-4 rounded-lg transition duration-200">
+                                    Clear Form
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <!-- Project List Display -->
+                    <section id="portfolio-view">
+                        <div id="portfolio-container" class="space-y-6">
+                            <h2 class="text-3xl font-bold text-gray-800 border-b pb-2 mb-4">Your Portfolio (Live View)</h2>
+                            <div id="projects-list" class="space-y-6">
+                                <p class="text-gray-500 italic p-4 bg-yellow-50 rounded-lg" id="loading-message">Initializing database...</p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </main>
+        </div>
+
+        <!-- Hidden Modal for LaTeX Info -->
+        <div id="latex-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center z-50 hidden">
+            <div class="bg-white p-6 sm:p-8 rounded-xl max-w-2xl w-11/12 shadow-2xl">
+                <h3 class="text-2xl font-bold text-purple-700 mb-4">Professional PDF Generation with LaTeX</h3>
+                <p class="mb-4 text-gray-700">
+                    To guarantee a **beautiful and consistent design** every time, we recommend using the professional LaTeX template (`project_portfolio.tex`).
+                </p>
+                <ol class="list-decimal list-inside text-gray-700 space-y-2 mb-6 bg-purple-50 p-4 rounded-lg border border-purple-200">
+                    <li>Copy the LaTeX code from the separate file I provided (`project_portfolio.tex`).</li>
+                    <li>Go to a free online LaTeX editor (like <a href="https://www.overleaf.com/" target="_blank" class="text-blue-500 hover:underline font-medium">Overleaf</a>).</li>
+                    <li>Paste the code into the main file and fill in your project data.</li>
+                    <li>Compile the document to generate your high-quality PDF.</li>
+                </ol>
+                <button onclick="document.getElementById('latex-modal').classList.add('hidden')" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200">
+                    Got it!
+                </button>
+            </div>
+        </div>
+        
+        <!-- Custom Message Box for non-alert messages -->
+        <div id="custom-message-box"></div>
+
+    </div>
+
+    <script type="text/javascript">
+        // Global variables and functions
+        const API_BASE = 'http://localhost:3000/api';
+        const form = document.getElementById('project-form');
+        const submitBtn = document.getElementById('submit-btn');
+        const listEl = document.getElementById('projects-list');
+        const loadingMessageEl = document.getElementById('loading-message');
+        const pdfBtn = document.getElementById('generate-pdf-btn');
+        const sidebar = document.getElementById('sidebar');
+        const menuToggleBtn = document.getElementById('menu-toggle-btn');
+        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+        window.editProject = editProject;
+        window.deleteProject = deleteProject;
+        window.resetForm = resetForm;
+        window.showLatexInfo = showLatexInfo;
+        window.exportData = exportData;
+        window.toggleSidebar = toggleSidebar;
+        window.addNewProject = addNewProject;
+        window.viewPortfolio = viewPortfolio;
+
+
+        // --- UI & Utility Functions ---
+
+        // Sidebar Toggle for Mobile View
+        menuToggleBtn.addEventListener('click', toggleSidebar);
+
+        function toggleSidebar() {
+            const isOpen = sidebar.classList.toggle('open');
+            if (window.innerWidth < 1024) {
+                // Control backdrop visibility on mobile
+                sidebarBackdrop.classList.toggle('hidden', !isOpen);
+            }
+        }
+        
+        function showMessage(text, isError = false) {
+            let box = document.getElementById('custom-message-box');
+            
+            box.textContent = text;
+            box.className = 'fixed top-4 right-4 p-4 rounded-lg shadow-xl z-[9999] opacity-100 transition-opacity duration-300 ' + 
+                            (isError ? 'bg-red-600 text-white' : 'bg-blue-500 text-white');
+            
+            setTimeout(() => {
+                box.style.opacity = '0';
+            }, 5000);
+        }
+
+        // --- Navigation Functions (Smooth Scroll) ---
+
+        function addNewProject() {
+            if (sidebar.classList.contains('open')) { toggleSidebar(); }
+            const targetElement = document.getElementById('new-project');
+            if (targetElement) {
+                targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function viewPortfolio() {
+            if (sidebar.classList.contains('open')) { toggleSidebar(); }
+            const targetElement = document.getElementById('portfolio-view');
+            if (targetElement) {
+                targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        // --- API Functions ---
+        async function fetchAPI(endpoint, options = {}) {
+            try {
+                const response = await fetch(`${API_BASE}${endpoint}`, {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...options.headers
+                    },
+                    ...options
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || 'Request failed');
+                }
+
+                return await response.json();
+            } catch (error) {
+                console.error('API Error:', error);
+                throw error;
+            }
+        }
+
+        // --- Initialize App ---
+        async function initApp() {
+            try {
+                loadingMessageEl.textContent = 'Connecting to database...';
+                await loadProjects();
+                showMessage("Connected to database successfully!");
+            } catch (error) {
+                console.error("Error initializing app:", error);
+                loadingMessageEl.textContent = 'ERROR: Could not connect to server. Make sure the server is running.';
+                showMessage("Could not connect to server. Please start the server.", true);
+            }
+        }
+
+        // --- CRUD Operations (API) ---
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const id = document.getElementById('project-id').value;
+            const projectData = {
+                title: document.getElementById('title').value,
+                problem: document.getElementById('problem').value,
+                value: document.getElementById('value').value,
+                market: document.getElementById('market').value,
+                feasibility: document.getElementById('feasibility').value,
+                competition: document.getElementById('competition').value,
+            };
+
+            try {
+                if (id) {
+                    await fetchAPI(`/projects/${id}`, {
+                        method: 'PUT',
+                        body: JSON.stringify(projectData)
+                    });
+                    showMessage("Project updated successfully!");
+                } else {
+                    await fetchAPI('/projects', {
+                        method: 'POST',
+                        body: JSON.stringify(projectData)
+                    });
+                    showMessage("New project added successfully!");
+                }
+
+                resetForm();
+                await loadProjects();
+
+            } catch (e) {
+                console.error("Error saving project:", e);
+                showMessage("Error saving project: " + e.message, true);
+            }
+        });
+
+        async function loadProjects() {
+            try {
+                const data = await fetchAPI('/projects');
+                renderProjects(data.projects || []);
+            } catch (e) {
+                console.error("Error loading projects:", e);
+                showMessage("Error loading projects: " + e.message, true);
+            }
+        }
+
+        async function deleteProject(id) {
+            if (window.confirm('Are you sure you want to delete this project?')) {
+                try {
+                    await fetchAPI(`/projects/${id}`, {
+                        method: 'DELETE'
+                    });
+                    await loadProjects();
+                    showMessage("Project deleted.");
+                } catch (e) {
+                    console.error("Error deleting project:", e);
+                    showMessage("Error deleting project: " + e.message, true);
+                }
+            }
+        }
+
+        // --- Export Data Function ---
+        async function exportData() {
+            try {
+                const data = await fetchAPI('/projects');
+
+                if (!data.projects || data.projects.length === 0) {
+                    showMessage("No projects to export!", true);
+                    return;
+                }
+
+                const projects = data.projects.map(project => {
+                    // Remove internal fields for cleaner export
+                    const { id, timestamp, ...cleanProject } = project;
+                    return cleanProject;
+                });
+
+                const jsonString = JSON.stringify({ projects: projects }, null, 2);
+
+                // Trigger download
+                const blob = new Blob([jsonString], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'portfolio_data_export.json';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showMessage("Project data exported successfully as JSON!");
+
+            } catch (e) {
+                console.error("Error during data export:", e);
+                showMessage("Export failed: " + e.message, true);
+            }
+        }
+        
+        // --- UI Rendering ---
+        function editProject(project) {
+            document.getElementById('project-id').value = project.id;
+            document.getElementById('title').value = project.title;
+            document.getElementById('problem').value = project.problem;
+            document.getElementById('value').value = project.value;
+            document.getElementById('market').value = project.market;
+            document.getElementById('feasibility').value = project.feasibility;
+            document.getElementById('competition').value = project.competition;
+
+            submitBtn.textContent = 'Update Project';
+            submitBtn.classList.remove('bg-blue-600');
+            submitBtn.classList.add('bg-orange-500');
+
+            // Scroll to form and close sidebar if open
+            addNewProject(); 
+        }
+
+        function resetForm() {
+            document.getElementById('project-form').reset();
+            document.getElementById('project-id').value = '';
+            submitBtn.textContent = 'Add New Project';
+            submitBtn.classList.remove('bg-orange-500');
+            submitBtn.classList.add('bg-blue-600');
+        }
+
+        function renderProjects(projects) {
+            listEl.innerHTML = '';
+            
+            if (projects.length === 0) {
+                listEl.innerHTML = `<p class="text-gray-500 italic p-4 bg-yellow-50 rounded-lg">No projects added yet. Use the form above to start building your portfolio!</p>`;
+                pdfBtn.disabled = true;
+                return;
+            }
+
+            pdfBtn.disabled = false;
+
+            projects.forEach(project => {
+                const projectCard = document.createElement('div');
+                projectCard.className = 'project-card bg-white p-6 rounded-xl shadow-md border border-gray-200 transition duration-300 space-y-4';
+                
+                projectCard.innerHTML = `
+                    <div class="flex justify-between items-start border-b pb-2">
+                        <h3 class="text-xl sm:text-2xl font-bold text-blue-700">${project.title}</h3>
+                        <div class="flex space-x-2">
+                            <button onclick='editProject(${JSON.stringify(project)})' class="text-sm text-blue-500 hover:text-blue-700 font-medium p-1 rounded-full hover:bg-blue-100 transition" title="Edit">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L15.232 5.232z"></path></svg>
+                            </button>
+                            <button onclick="deleteProject(${project.id})" class="text-sm text-red-500 hover:text-red-700 font-medium p-1 rounded-full hover:bg-red-100 transition" title="Delete">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 text-sm project-details">
+                        ${renderDetail('Problem Solved', project.problem, 'bg-red-50 text-red-700')}
+                        ${renderDetail('Value/Return', project.value, 'bg-green-50 text-green-700')}
+                        ${renderDetail('Market', project.market, 'bg-yellow-50 text-yellow-700')}
+                        ${renderDetail('Feasibility', project.feasibility, 'bg-blue-50 text-blue-700')}
+                        ${renderDetail('Competition', project.competition, 'bg-purple-50 text-purple-700')}
+                    </div>
+                `;
+                listEl.appendChild(projectCard);
+            });
+        }
+
+        function renderDetail(label, content, className) {
+            return `
+                <div class="${className} p-3 rounded-lg border border-opacity-50">
+                    <p class="font-semibold text-xs uppercase mb-1">${label}</p>
+                    <p class="text-gray-800">${content}</p>
+                </div>
+            `;
+        }
+        
+        // --- PDF Generation (Basic Screen View) ---
+        pdfBtn.addEventListener('click', async () => {
+            pdfBtn.textContent = 'Generating... Please Wait';
+            pdfBtn.disabled = true;
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            
+            const container = document.getElementById('portfolio-container');
+            const tempDiv = container.cloneNode(true);
+            
+            // Prepare the clone for PDF rendering (remove buttons, adjust titles)
+            tempDiv.querySelector('h2').textContent = 'Project Portfolio Summary';
+            tempDiv.classList.remove('space-y-6');
+            tempDiv.style.padding = '20px'; 
+            tempDiv.style.maxWidth = '800px';
+
+            tempDiv.querySelectorAll('.flex.space-x-2').forEach(el => el.remove());
+            tempDiv.querySelectorAll('.project-card').forEach(card => {
+                card.style.border = '1px solid #e5e7eb'; 
+                card.style.marginBottom = '25px';
+                card.style.padding = '15px';
+                card.style.backgroundColor = '#ffffff';
+                card.style.borderRadius = '12px';
+                card.style.boxShadow = '0 1px 3px 0 rgba(0, 0, 0, 0.1)';
+            });
+            
+            document.body.appendChild(tempDiv);
+            
+            try {
+                const canvas = await html2canvas(tempDiv, { scale: 2 });
+                const imgData = canvas.toDataURL('image/png');
+                const imgWidth = 210; 
+                const pageHeight = 297; 
+                const imgHeight = canvas.height * imgWidth / canvas.width;
+                let heightLeft = imgHeight;
+                let position = 0;
+                
+                doc.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                heightLeft -= pageHeight;
+                
+                while (heightLeft >= 0) {
+                    position = heightLeft - imgHeight;
+                    doc.addPage();
+                    doc.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                    heightLeft -= pageHeight;
+                }
+                
+                doc.save('Portfolio_Summary_Basic.pdf');
+                showMessage("PDF generated successfully!");
+                
+            } catch(e) {
+                console.error("PDF generation failed:", e);
+                showMessage(`PDF generation failed. Error: ${e.message}`, true);
+            } finally {
+                document.body.removeChild(tempDiv);
+                pdfBtn.textContent = 'Generate Basic PDF';
+                pdfBtn.disabled = false;
+            }
+        });
+
+        function showLatexInfo() {
+            document.getElementById('latex-modal').classList.remove('hidden');
+        }
+
+        // Start the application
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
